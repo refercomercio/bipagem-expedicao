@@ -4,7 +4,13 @@
   "private": true,
   "description": "Controle de bipagem da expedicao (Mercado Livre) - Refer Comercio",
   "main": "server.js",
-  "scripts": { "start": "node server.js" },
-  "engines": { "node": ">=18" },
-  "dependencies": { "better-sqlite3": "^11.3.0", "express": "^4.19.2" }
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dependencies": {
+    "express": "^4.19.2"
+  }
 }

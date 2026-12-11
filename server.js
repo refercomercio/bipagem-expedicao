@@ -4,7 +4,7 @@ const express = require('express');
 const crypto = require('crypto');
 const path = require('path');
 const fs = require('fs');
-const Database = require('better-sqlite3');
+const { DatabaseSync } = require('node:sqlite'); // SQLite embutido no Node, sem compilação
 
 const PORT = process.env.PORT || 3000;
 const DB_PATH = process.env.DB_PATH || path.join(__dirname, 'data', 'bipagem.db');
@@ -20,8 +20,8 @@ const SIMULADO = process.env.MODO_SIMULADO === '1' || !ML_CLIENT_ID || !ML_CLIEN
 const TZ = 'America/Sao_Paulo';
 
 fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
-const db = new Database(DB_PATH);
-db.pragma('journal_mode = WAL');
+const db = new DatabaseSync(DB_PATH);
+db.exec('PRAGMA journal_mode = WAL');
 db.exec(`
 CREATE TABLE IF NOT EXISTS usuarios (id INTEGER PRIMARY KEY, nome TEXT UNIQUE NOT NULL, pin_hash TEXT NOT NULL, admin INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS contas_ml (conta TEXT PRIMARY KEY, ml_user_id TEXT, access_token TEXT, refresh_token TEXT, expira_em INTEGER);
@@ -169,7 +169,7 @@ app.post('/api/bipe', exigeLogin, async (req, res) => {
       return res.json({ resultado: 'nao_encontrada', envio_id: envio,
         mensagem: ml.semConexao ? 'Nenhuma conta do ML conectada. Avise o gestor.' : 'Envio não encontrado nas contas do ML.' });
     }
-    const base = { envio_id: envio, conta: ml.conta || (atual && atual.conta) || conta, venda_id: ml.venda_id || (atual && atual.venda_id),
+    const base = { envio_id: envio, conta: ml.conta || (atual && atual.conta) || conta, venda_id: ml.venda_id || (atual && atual.venda_id) || null,
       produto: ml.produto || (atual && atual.produto) || '' };
 
     if (ml.encontrada && ml.cancelada) {
@@ -240,13 +240,14 @@ app.post('/api/fechar-coleta', exigeLogin, (req, res) => {
   const conta = CONTAS.includes(req.body && req.body.conta) ? req.body.conta : CONTAS[0];
   const prontas = db.prepare("SELECT envio_id FROM etiquetas WHERE conta = ? AND status = 'pronta'").all(conta);
   const quando = agora();
-  const tx = db.transaction(() => {
+  db.exec('BEGIN');
+  try {
     for (const p of prontas) {
       db.prepare("UPDATE etiquetas SET status = 'coletada', coletada_em = ? WHERE envio_id = ?").run(quando, p.envio_id);
       registrar(p.envio_id, 'coleta_fechada', req.usuario.nome);
     }
-  });
-  tx();
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
   res.json({ coletadas: prontas.length });
 });
 
