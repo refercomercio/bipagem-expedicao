@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Expedição · Refer</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#111827;background:#f3f4f6}
+main{max-width:560px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:14px;min-height:100vh}
+h1{margin:0;font-size:20px}
+button,a.btn{min-height:48px;border-radius:10px;border:1px solid #9ca3af;background:#fff;color:#111827;font:600 16px inherit;font-family:inherit;padding:0 14px;cursor:pointer;display:flex;align-items:center;justify-content:center;text-decoration:none}
+button.pri,a.btn.pri{background:#111827;color:#fff;border-color:#111827}
+button.sel{background:#1d4ed8;color:#fff;border-color:#1d4ed8}
+input,select{min-height:48px;border-radius:10px;border:1px solid #9ca3af;padding:0 12px;font:16px inherit;font-family:inherit;width:100%}
+label{font-size:13px;color:#4b5563;display:flex;flex-direction:column;gap:4px}
+.linha{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.grade2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.grade3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.cartao{background:#fff;border-radius:10px;padding:10px 14px}
+.cartao b{display:block;font-size:15px}
+.sub{font-size:12px;color:#4b5563}
+.titulo{font-size:13px;font-weight:600;color:#4b5563;margin-top:4px}
+.num{font-size:26px;font-weight:700}
+.verde{color:#166534}.ambar{color:#92400e}.vermelho{color:#991b1b}
+.aviso{border-radius:12px;padding:16px;color:#fff;text-align:center;font-weight:600}
+.aviso.ok{background:#166534}.aviso.atencao{background:#92400e}
+.sim{background:#fef3c7;color:#92400e;font-size:12px;padding:6px 10px;border-radius:8px;text-align:center}
+#leitor{border-radius:12px;overflow:hidden;background:#111827;min-height:60px}
+#alerta{position:fixed;inset:0;background:#991b1b;color:#fff;padding:24px;display:none;flex-direction:column;gap:16px;justify-content:center;z-index:10;overflow:auto}
+#alerta h2{font-size:34px;margin:0;text-align:center;line-height:1.1}
+#alerta .cartao{color:#111827}
+#alerta button{background:#fff;color:#991b1b;border:0;min-height:56px;font-size:17px}
+table{width:100%;border-collapse:collapse;font-size:13px;background:#fff}
+td,th{padding:6px 8px;border-bottom:1px solid #e5e7eb;text-align:left}
+.rolagem{overflow-x:auto}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <div id="simulado" class="sim" hidden>Modo simulado: dados de exemplo. Envio terminado em 99 simula venda cancelada.</div>
+
+  <section id="v-login" hidden>
+    <h1>Expedição · Refer</h1>
+    <form id="f-login" style="display:flex;flex-direction:column;gap:12px;margin-top:12px">
+      <label>Nome<input id="l-nome" autocomplete="username" required></label>
+      <label>PIN<input id="l-pin" type="password" inputmode="numeric" autocomplete="current-password" required></label>
+      <button class="pri" type="submit">Entrar</button>
+      <div id="l-erro" class="vermelho" role="alert"></div>
+    </form>
+  </section>
+
+  <section id="v-menu" hidden style="display:flex;flex-direction:column;gap:10px">
+    <div class="linha"><h1>Expedição</h1><span class="sub" id="m-quem"></span></div>
+    <a class="btn pri" href="#bipe1">Bipe 1 · Impressão</a>
+    <a class="btn pri" href="#bipe2">Bipe 2 · Doca</a>
+    <a class="btn" href="#pendencias">Pendências</a>
+    <a class="btn" href="#painel" id="m-painel">Painel do gestor</a>
+    <button id="sair">Sair</button>
+  </section>
+
+  <section id="v-bipe" hidden style="display:flex;flex-direction:column;gap:12px">
+    <div class="linha"><h1 id="b-titulo"></h1><a href="#menu">Menu</a></div>
+    <div class="grade2" id="b-contas"></div>
+    <div id="leitor"></div>
+    <button id="b-camera">Ligar câmera</button>
+    <form id="f-bipe" class="linha">
+      <input id="b-codigo" inputmode="numeric" placeholder="Digite ou use o leitor" aria-label="Código da etiqueta" autocomplete="off">
+      <button class="pri" type="submit">Bipar</button>
+    </form>
+    <div id="b-retorno" role="status" aria-live="polite"></div>
+    <div class="cartao linha"><div><div class="sub" id="b-rotulo"></div><div class="num" id="b-contador">0</div></div><a href="#pendencias">Ver pendências</a></div>
+    <div class="titulo">Últimos bipes</div>
+    <div id="b-lista" style="display:flex;flex-direction:column;gap:8px"></div>
+  </section>
+
+  <section id="v-pendencias" hidden style="display:flex;flex-direction:column;gap:10px">
+    <div class="linha"><h1>Pendências</h1><a href="#menu">Menu</a></div>
+    <div class="grade2" id="p-contas"></div>
+    <div class="grade3">
+      <div class="cartao"><div class="num verde" id="p-prontas">0</div><div class="sub">Prontas</div></div>
+      <div class="cartao"><div class="num ambar" id="p-abertas">0</div><div class="sub">Em aberto</div></div>
+      <div class="cartao"><div class="num vermelho" id="p-canc">0</div><div class="sub">Canceladas</div></div>
+    </div>
+    <div id="p-corpo" style="display:flex;flex-direction:column;gap:8px"></div>
+    <button class="pri" id="p-fechar">Fechar coleta do dia</button>
+    <div id="p-msg" class="sub" role="status"></div>
+  </section>
+
+  <section id="v-painel" hidden style="display:flex;flex-direction:column;gap:10px">
+    <div class="linha"><h1>Painel do gestor</h1><a href="#menu">Menu</a></div>
+    <div class="titulo">Contas do Mercado Livre</div>
+    <div id="g-contas" style="display:flex;flex-direction:column;gap:8px"></div>
+    <div class="titulo">Operadores</div>
+    <form id="f-usuario" style="display:flex;flex-direction:column;gap:8px">
+      <div class="grade2"><input id="u-nome" placeholder="Nome" aria-label="Nome do operador" required><input id="u-pin" placeholder="PIN (4 a 8 números)" aria-label="PIN" inputmode="numeric" required></div>
+      <label style="flex-direction:row;align-items:center;gap:8px"><input id="u-admin" type="checkbox" style="width:22px;min-height:22px">Gestor</label>
+      <button type="submit">Salvar operador</button>
+      <div id="u-lista" class="sub"></div>
+    </form>
+    <div class="titulo">Alertas de cancelada (7 dias)</div>
+    <div class="rolagem"><table id="g-alertas"></table></div>
+    <div class="titulo">Etiquetas (7 dias)</div>
+    <div class="rolagem"><table id="g-etiquetas"></table></div>
+  </section>
+</main>
+
+<div id="alerta" role="alertdialog" aria-labelledby="a-titulo">
+  <h2 id="a-titulo">VENDA CANCELADA</h2>
+  <div style="text-align:center;font-size:20px;font-weight:600">Não enviar. Não entregar ao motorista.</div>
+  <div class="cartao"><b id="a-produto"></b><div class="sub" id="a-detalhe"></div></div>
+  <button id="a-devolver">Confirmar devolução ao estoque</button>
+</div>
+
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const hora = (iso) => iso ? new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }) : '';
+const dia = (iso) => iso ? new Date(iso).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' }) : '';
+let eu = null, conta = localStorage.getItem('conta') || null, etapa = null, leitor = null, ultimoLido = { c: '', t: 0 }, alertaEnvio = null;
+const bipesSessao = { impressao: [], doca: [] };
+
+async function api(caminho, corpo) {
+  const r = await fetch(caminho, corpo ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(corpo) } : undefined);
+  if (r.status === 401) { eu = null; mostrar('login'); throw new Error('login'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.erro || 'Erro ' + r.status);
+  return j;
+}
+function bip(ok) {
+  try {
+    const ac = bip.ac || (bip.ac = new (window.AudioContext || window.webkitAudioContext)());
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.frequency.value = ok ? 880 : 220; o.type = ok ? 'sine' : 'square'; g.gain.value = 0.25;
+    o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime + (ok ? 0.12 : 0.9));
+  } catch {}
+  if (!ok && navigator.vibrate) navigator.vibrate([300, 100, 300]);
+}
+function botoesConta(alvo, aoTrocar) {
+  $(alvo).innerHTML = eu.contas.map((c) => `<button type="button" data-c="${esc(c)}" class="${c === conta ? 'sel' : ''}" aria-pressed="${c === conta}">${esc(c.replace(/(\d+)$/, ' $1').replace(/^./, (x) => x.toUpperCase()))}</button>`).join('');
+  $(alvo).querySelectorAll('button').forEach((b) => b.onclick = () => { conta = b.dataset.c; localStorage.setItem('conta', conta); botoesConta(alvo, aoTrocar); aoTrocar && aoTrocar(); });
+}
+async function pararCamera() { if (leitor) { try { await leitor.stop(); } catch {} leitor = null; $('leitor').innerHTML = ''; $('b-camera').textContent = 'Ligar câmera'; } }
+
+async function mostrar(nome) {
+  await pararCamera();
+  for (const v of ['login', 'menu', 'bipe', 'pendencias', 'painel']) $('v-' + v).hidden = true;
+  if (!eu) { try { eu = await (await fetch('/api/eu')).json(); if (eu.erro) eu = null; } catch { eu = null; } }
+  if (!eu) { $('v-login').hidden = false; return; }
+  if (!eu.contas.includes(conta)) conta = eu.contas[0];
+  $('simulado').hidden = !eu.simulado;
+  $('m-quem').textContent = eu.nome; $('m-painel').hidden = !eu.admin;
+  if (nome === 'bipe1' || nome === 'bipe2') {
+    etapa = nome === 'bipe1' ? 'impressao' : 'doca';
+    $('b-titulo').textContent = etapa === 'impressao' ? 'Bipe 1 · Impressão' : 'Bipe 2 · Doca';
+    $('b-rotulo').textContent = etapa === 'impressao' ? 'Bipadas por você nesta sessão' : 'Prontas bipadas por você nesta sessão';
+    botoesConta('b-contas'); $('b-retorno').innerHTML = ''; desenharBipes();
+    $('v-bipe').hidden = false; $('b-codigo').focus();
+  } else if (nome === 'pendencias') { botoesConta('p-contas', carregarPendencias); $('v-pendencias').hidden = false; carregarPendencias(); }
+  else if (nome === 'painel' && eu.admin) { $('v-painel').hidden = false; carregarPainel(); }
+  else $('v-menu').hidden = false;
+}
+const rota = () => mostrar((location.hash || '#menu').slice(1));
+addEventListener('hashchange', rota);
+
+$('f-login').onsubmit = async (e) => {
+  e.preventDefault(); $('l-erro').textContent = '';
+  try { await api('/api/login', { nome: $('l-nome').value, pin: $('l-pin').value }); eu = null; $('l-pin').value = ''; rota(); }
+  catch (err) { if (err.message !== 'login') $('l-erro').textContent = err.message; else $('l-erro').textContent = 'Nome ou PIN incorreto.'; }
+};
+$('sair').onclick = async () => { await fetch('/api/logout', { method: 'POST' }); eu = null; mostrar('login'); };
+
+function desenharBipes() {
+  const l = bipesSessao[etapa];
+  $('b-contador').textContent = l.length;
+  $('b-lista').innerHTML = l.slice(0, 8).map((b) => `<div class="cartao linha"><div><b>${esc(b.produto || 'Envio ' + b.envio_id)}</b><span class="sub">Venda ${esc(b.venda_id || '-')} · Envio ${esc(b.envio_id)}</span></div><span class="sub">${hora(b.em)}</span></div>`).join('');
+}
+async function enviarBipe(codigo) {
+  if (!codigo) return;
+  try {
+    const r = await api('/api/bipe', { etapa, codigo, conta });
+    if (r.resultado === 'ok') {
+      bip(true); bipesSessao[etapa].unshift({ ...r, em: new Date().toISOString() }); desenharBipes();
+      $('b-retorno').innerHTML = `<div class="aviso ok">${etapa === 'doca' ? 'Pronta para coleta' : 'Registrada'}<br><span style="font-weight:400">${esc(r.produto)}<br>Venda ${esc(r.venda_id || '-')}</span>${r.aviso ? '<br>' + esc(r.aviso) : ''}</div>`;
+    } else if (r.resultado === 'cancelada') {
+      bip(false); alertaEnvio = r.envio_id;
+      $('a-produto').textContent = r.produto || 'Envio ' + r.envio_id;
+      $('a-detalhe').textContent = `Venda ${r.venda_id || '-'} · Envio ${r.envio_id} ${r.impressa_em ? '· impressa ' + dia(r.impressa_em) + ' ' + hora(r.impressa_em) + ' ' : ''}· cancelada ${dia(r.cancelada_em)} ${hora(r.cancelada_em)}`;
+      $('alerta').style.display = 'flex'; $('a-devolver').focus(); $('b-retorno').innerHTML = '';
+    } else {
+      bip(false);
+      $('b-retorno').innerHTML = `<div class="aviso atencao">${esc(r.mensagem || 'Não registrada')}${r.produto ? '<br><span style="font-weight:400">' + esc(r.produto) + '</span>' : ''}</div>`;
+    }
+  } catch (err) { if (err.message !== 'login') $('b-retorno').innerHTML = `<div class="aviso atencao">${esc(err.message)}</div>`; }
+}
+$('f-bipe').onsubmit = (e) => { e.preventDefault(); const c = $('b-codigo').value.trim(); $('b-codigo').value = ''; enviarBipe(c); $('b-codigo').focus(); };
+$('a-devolver').onclick = async () => { try { await api('/api/devolver', { envio_id: alertaEnvio }); } catch {} $('alerta').style.display = 'none'; $('b-codigo').focus(); };
+$('b-camera').onclick = async () => {
+  if (leitor) return pararCamera();
+  if (!window.Html5Qrcode) { $('b-retorno').innerHTML = '<div class="aviso atencao">Leitor por câmera indisponível. Use o campo de digitação ou o leitor de mão.</div>'; return; }
+  try {
+    leitor = new Html5Qrcode('leitor');
+    await leitor.start({ facingMode: 'environment' }, { fps: 10, qrbox: { width: 280, height: 160 } }, (texto) => {
+      const t = Date.now();
+      if ($('alerta').style.display === 'flex' || (texto === ultimoLido.c && t - ultimoLido.t < 4000)) return;
+      ultimoLido = { c: texto, t }; enviarBipe(texto);
+    });
+    $('b-camera').textContent = 'Desligar câmera';
+  } catch (err) { leitor = null; $('b-retorno').innerHTML = '<div class="aviso atencao">Não foi possível abrir a câmera. Libere a permissão no navegador.</div>'; }
+};
+
+const cartao = (l, extra) => `<div class="cartao"><b>${esc(l.produto || 'Envio ' + l.envio_id)}</b><span class="sub">Venda ${esc(l.venda_id || '-')} · Envio ${esc(l.envio_id)} · ${extra}</span></div>`;
+async function carregarPendencias() {
+  try {
+    const r = await api('/api/resumo?conta=' + encodeURIComponent(conta));
+    $('p-prontas').textContent = r.prontas.length;
+    $('p-abertas').textContent = r.abertas_hoje.length + r.abertas_anteriores.length;
+    $('p-canc').textContent = r.canceladas.length;
+    let h = '';
+    if (r.canceladas.length) h += `<div class="titulo vermelho">Canceladas · retirar da separação (${r.canceladas.length})</div>` + r.canceladas.map((l) => `<div class="cartao" style="background:#fee2e2"><b>${esc(l.produto || 'Envio ' + l.envio_id)}</b><span class="sub" style="color:#7f1d1d">Venda ${esc(l.venda_id || '-')} · Envio ${esc(l.envio_id)} · cancelada ${hora(l.cancelada_em)}</span><button type="button" data-dev="${esc(l.envio_id)}" style="margin-top:8px;width:100%">Confirmar devolução ao estoque</button></div>`).join('');
+    h += `<div class="titulo">Em aberto · impressas hoje (${r.abertas_hoje.length})</div>` + (r.abertas_hoje.map((l) => cartao(l, 'impressa ' + hora(l.impressa_em) + ' por ' + esc(l.impressa_por))).join('') || '<div class="sub">Nenhuma.</div>');
+    h += `<div class="titulo">Em aberto · dias anteriores (${r.abertas_anteriores.length})</div>` + (r.abertas_anteriores.map((l) => cartao(l, 'impressa ' + dia(l.impressa_em) + ' · há ' + l.dias + (l.dias > 1 ? ' dias' : ' dia'))).join('') || '<div class="sub">Nenhuma.</div>');
+    if (r.devolvidas_hoje.length) h += `<div class="titulo">Devolvidas ao estoque hoje (${r.devolvidas_hoje.length})</div>` + r.devolvidas_hoje.map((l) => cartao(l, 'por ' + esc(l.devolvida_por))).join('');
+    $('p-corpo').innerHTML = h;
+    $('p-corpo').querySelectorAll('[data-dev]').forEach((b) => b.onclick = async () => { await api('/api/devolver', { envio_id: b.dataset.dev }); carregarPendencias(); });
+    $('p-fechar').textContent = `Fechar coleta do dia (${r.prontas.length} prontas)`;
+  } catch {}
+}
+let confirmaFechar = 0;
+$('p-fechar').onclick = async () => {
+  if (Date.now() - confirmaFechar > 5000) { confirmaFechar = Date.now(); $('p-msg').textContent = 'Toque de novo para confirmar que o caminhão levou as prontas.'; return; }
+  confirmaFechar = 0;
+  const r = await api('/api/fechar-coleta', { conta });
+  $('p-msg').textContent = r.coletadas + ' etiquetas marcadas como coletadas.'; carregarPendencias();
+};
+
+async function carregarPainel() {
+  $('g-contas').innerHTML = eu.simulado
+    ? '<div class="sub">Modo simulado. Configure ML_CLIENT_ID e ML_CLIENT_SECRET para conectar as contas.</div>'
+    : eu.contas.map((c) => `<div class="cartao linha"><b>${esc(c)}</b>${eu.conectadas.includes(c) ? '<span class="verde">Conectada</span>' : ''}<a class="btn" href="/ml/conectar?conta=${encodeURIComponent(c)}">${eu.conectadas.includes(c) ? 'Reconectar' : 'Conectar'}</a></div>`).join('');
+  try {
+    const us = await api('/api/usuarios');
+    $('u-lista').textContent = 'Cadastrados: ' + us.map((u) => u.nome + (u.admin ? ' (gestor)' : '')).join(', ');
+    const h = await api('/api/historico?dias=7');
+    $('g-alertas').innerHTML = '<tr><th>Quando</th><th>Envio</th><th>Quem bipou</th><th>Etapa</th></tr>' + (h.alertas.map((a) => `<tr><td>${dia(a.em)} ${hora(a.em)}</td><td>${esc(a.envio_id)}</td><td>${esc(a.usuario)}</td><td>${esc(a.detalhe)}</td></tr>`).join('') || '<tr><td colspan="4">Nenhum alerta.</td></tr>');
+    $('g-etiquetas').innerHTML = '<tr><th>Envio</th><th>Venda</th><th>Conta</th><th>Produto</th><th>Status</th><th>Impressa</th><th>Doca</th><th>ML</th></tr>' + h.etiquetas.map((e) => `<tr><td>${esc(e.envio_id)}</td><td>${esc(e.venda_id)}</td><td>${esc(e.conta)}</td><td>${esc(e.produto)}</td><td>${esc(e.status)}</td><td>${dia(e.impressa_em)} ${hora(e.impressa_em)} ${esc(e.impressa_por || '')}</td><td>${hora(e.doca_em)} ${esc(e.doca_por || '')}</td><td>${esc(e.ml_status || '')}</td></tr>`).join('');
+  } catch {}
+}
+$('f-usuario').onsubmit = async (e) => {
+  e.preventDefault();
+  try { await api('/api/usuarios', { nome: $('u-nome').value, pin: $('u-pin').value, admin: $('u-admin').checked }); $('u-nome').value = $('u-pin').value = ''; $('u-admin').checked = false; carregarPainel(); }
+  catch (err) { $('u-lista').textContent = err.message; }
+};
+rota();
+</script>
+</body>
+</html>
