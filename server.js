@@ -81,11 +81,40 @@ async function tokenDa(conta) {
     .run(t.access_token, t.refresh_token || c.refresh_token, Date.now() + t.expires_in * 1000, conta);
   return t.access_token;
 }
-async function mlGet(conta, caminho) {
+async function mlGet(conta, caminho, formatoNovo = true) {
   const token = await tokenDa(conta);
   if (!token) return { ok: false, status: 0 };
-  const r = await fetch('https://api.mercadolibre.com' + caminho, { headers: { authorization: 'Bearer ' + token, 'x-format-new': 'true' } });
+  const headers = { authorization: 'Bearer ' + token };
+  if (formatoNovo) headers['x-format-new'] = 'true';
+  const r = await fetch('https://api.mercadolibre.com' + caminho, { headers });
   return { ok: r.ok, status: r.status, dados: r.ok ? await r.json() : null };
+}
+const descreverItens = (itens) => (itens || []).map((i) => (i.quantity > 1 ? i.quantity + 'x ' : '') + (i.description || (i.item && i.item.title) || '')).filter(Boolean).join(' + ');
+// Venda e produto de um envio: o formato novo do envio não traz o número da venda,
+// então busca nos itens do envio e, se preciso, no formato antigo e no pedido.
+async function vendaEProduto(conta, envioId, s) {
+  let vendaId = s.order_id || null, produto = '';
+  const itens = await mlGet(conta, '/shipments/' + encodeURIComponent(envioId) + '/items');
+  if (itens.ok && Array.isArray(itens.dados) && itens.dados.length) {
+    vendaId = vendaId || itens.dados[0].order_id || null;
+    produto = descreverItens(itens.dados);
+  }
+  if (!vendaId || !produto) {
+    const antigo = await mlGet(conta, '/shipments/' + encodeURIComponent(envioId), false);
+    if (antigo.ok) {
+      vendaId = vendaId || antigo.dados.order_id || null;
+      produto = produto || descreverItens(antigo.dados.shipping_items);
+    }
+  }
+  let vendaCancelada = false;
+  if (vendaId) {
+    const ped = await mlGet(conta, '/orders/' + encodeURIComponent(vendaId));
+    if (ped.ok) {
+      vendaCancelada = ped.dados.status === 'cancelled';
+      produto = produto || descreverItens(ped.dados.order_items);
+    }
+  }
+  return { vendaId: vendaId ? String(vendaId) : null, produto, vendaCancelada };
 }
 const PRODUTOS_EXEMPLO = ['Aspirador 80 L 2400 W', 'Motor monofásico 1 cv', 'Inversora de solda 160 A', 'Compressor 10 pés 100 L', 'Furadeira de impacto 1/2"', 'Lavadora de alta pressão'];
 
@@ -103,17 +132,8 @@ async function consultarEnvio(envioId, contaPreferida) {
     if (env.status !== 0) algumaConectada = true;
     if (!env.ok) continue;
     const s = env.dados;
-    const vendaId = s.order_id || (s.external_reference ? String(s.external_reference) : null);
-    let produto = '', vendaCancelada = false;
-    if (vendaId) {
-      const ped = await mlGet(conta, '/orders/' + encodeURIComponent(vendaId));
-      if (ped.ok) {
-        const itens = ped.dados.order_items || [];
-        produto = itens.map((i) => (i.quantity > 1 ? i.quantity + 'x ' : '') + ((i.item && i.item.title) || '')).join(' + ');
-        vendaCancelada = ped.dados.status === 'cancelled';
-      }
-    }
-    return { encontrada: true, conta, venda_id: vendaId ? String(vendaId) : null, produto, cancelada: s.status === 'cancelled' || vendaCancelada,
+    const v = await vendaEProduto(conta, envioId, s);
+    return { encontrada: true, conta, venda_id: v.vendaId, produto: v.produto, cancelada: s.status === 'cancelled' || v.vendaCancelada,
       ml_status: s.status + (s.substatus ? '/' + s.substatus : '') };
   }
   return { encontrada: false, semConexao: !algumaConectada };
@@ -257,6 +277,28 @@ app.get('/api/historico', exigeAdmin, (req, res) => {
   const etiquetas = db.prepare('SELECT * FROM etiquetas WHERE COALESCE(impressa_em, doca_em) >= ? ORDER BY COALESCE(impressa_em, doca_em) DESC LIMIT 2000').all(desde);
   const alertas = db.prepare("SELECT * FROM eventos WHERE tipo = 'alerta_cancelada' AND em >= ? ORDER BY em DESC LIMIT 500").all(desde);
   res.json({ etiquetas, alertas });
+});
+
+app.get('/api/diag/envio/:id', exigeAdmin, async (req, res) => {
+  const id = encodeURIComponent(String(req.params.id).replace(/\D/g, ''));
+  const resumo = (r) => ({ http: r.status, chaves: r.dados && !Array.isArray(r.dados) ? Object.keys(r.dados) : undefined, lista: Array.isArray(r.dados) ? r.dados.length : undefined,
+    chaves_item: Array.isArray(r.dados) && r.dados[0] ? Object.keys(r.dados[0]) : undefined });
+  const saida = {};
+  for (const conta of CONTAS) {
+    const novo = await mlGet(conta, '/shipments/' + id);
+    if (novo.status === 0) { saida[conta] = 'não conectada'; continue; }
+    const itens = await mlGet(conta, '/shipments/' + id + '/items');
+    const antigo = await mlGet(conta, '/shipments/' + id, false);
+    const vendaId = (novo.dados && novo.dados.order_id) || (Array.isArray(itens.dados) && itens.dados[0] && itens.dados[0].order_id) || (antigo.dados && antigo.dados.order_id);
+    const ped = vendaId ? await mlGet(conta, '/orders/' + vendaId) : { status: null };
+    saida[conta] = {
+      envio_novo: { ...resumo(novo), status: novo.dados && novo.dados.status, substatus: novo.dados && novo.dados.substatus, order_id: novo.dados && novo.dados.order_id },
+      itens: { ...resumo(itens), descricao: Array.isArray(itens.dados) ? descreverItens(itens.dados) : undefined },
+      envio_antigo: { ...resumo(antigo), order_id: antigo.dados && antigo.dados.order_id, itens: antigo.dados ? descreverItens(antigo.dados.shipping_items) : undefined },
+      pedido: { http: ped.status, status: ped.dados && ped.dados.status, itens: ped.dados ? descreverItens(ped.dados.order_items) : undefined },
+    };
+  }
+  res.json(saida);
 });
 
 // ---------- conexão das contas do ML (gestor) ----------
