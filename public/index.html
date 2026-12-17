@@ -65,6 +65,7 @@ td,th{padding:6px 8px;border-bottom:1px solid #e5e7eb;text-align:left}
     <div class="grade2" id="b-contas"></div>
     <div id="leitor"></div>
     <button id="b-camera">Ligar câmera</button>
+    <div class="sub">Aproxime até o código ocupar boa parte da imagem. Se não ler, digite o número do envio que fica abaixo do código de barras.</div>
     <form id="f-bipe" class="linha">
       <input id="b-codigo" inputmode="numeric" placeholder="Digite ou use o leitor" aria-label="Código da etiqueta" autocomplete="off">
       <button class="pri" type="submit">Bipar</button>
@@ -119,7 +120,7 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const hora = (iso) => iso ? new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }) : '';
 const dia = (iso) => iso ? new Date(iso).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' }) : '';
-let eu = null, conta = localStorage.getItem('conta') || null, etapa = null, leitor = null, ultimoLido = { c: '', t: 0 }, alertaEnvio = null;
+let eu = null, conta = localStorage.getItem('conta') || null, etapa = null, leitor = null, fluxo = null, ultimoLido = { c: '', t: 0 }, alertaEnvio = null;
 const bipesSessao = { impressao: [], doca: [] };
 
 async function api(caminho, corpo) {
@@ -142,7 +143,11 @@ function botoesConta(alvo, aoTrocar) {
   $(alvo).innerHTML = eu.contas.map((c) => `<button type="button" data-c="${esc(c)}" class="${c === conta ? 'sel' : ''}" aria-pressed="${c === conta}">${esc(c.replace(/(\d+)$/, ' $1').replace(/^./, (x) => x.toUpperCase()))}</button>`).join('');
   $(alvo).querySelectorAll('button').forEach((b) => b.onclick = () => { conta = b.dataset.c; localStorage.setItem('conta', conta); botoesConta(alvo, aoTrocar); aoTrocar && aoTrocar(); });
 }
-async function pararCamera() { if (leitor) { try { await leitor.stop(); } catch {} leitor = null; $('leitor').innerHTML = ''; $('b-camera').textContent = 'Ligar câmera'; } }
+async function pararCamera() {
+  if (fluxo) { clearInterval(fluxo.timer); fluxo.stream.getTracks().forEach((t) => t.stop()); fluxo = null; }
+  if (leitor) { try { await leitor.stop(); } catch {} leitor = null; }
+  $('leitor').innerHTML = ''; $('b-camera').textContent = 'Ligar câmera';
+}
 
 async function mostrar(nome) {
   await pararCamera();
@@ -197,18 +202,46 @@ async function enviarBipe(codigo) {
 }
 $('f-bipe').onsubmit = (e) => { e.preventDefault(); const c = $('b-codigo').value.trim(); $('b-codigo').value = ''; enviarBipe(c); $('b-codigo').focus(); };
 $('a-devolver').onclick = async () => { try { await api('/api/devolver', { envio_id: alertaEnvio }); } catch {} $('alerta').style.display = 'none'; $('b-codigo').focus(); };
+function aoLer(texto) {
+  const t = Date.now();
+  if ($('alerta').style.display === 'flex' || (texto === ultimoLido.c && t - ultimoLido.t < 4000)) return;
+  ultimoLido = { c: texto, t }; enviarBipe(texto);
+}
+const FORMATOS = ['code_128', 'qr_code', 'data_matrix', 'itf', 'code_39', 'ean_13'];
 $('b-camera').onclick = async () => {
-  if (leitor) return pararCamera();
-  if (!window.Html5Qrcode) { $('b-retorno').innerHTML = '<div class="aviso atencao">Leitor por câmera indisponível. Use o campo de digitação ou o leitor de mão.</div>'; return; }
+  if (leitor || fluxo) return pararCamera();
+  const erroCam = () => { $('b-retorno').innerHTML = '<div class="aviso atencao">Não foi possível abrir a câmera. Libere a permissão no navegador ou use o campo de digitação.</div>'; };
+  // 1ª opção: leitor nativo do navegador (Chrome no Android), bem mais rápido para código de barras.
+  if ('BarcodeDetector' in window && navigator.mediaDevices) {
+    try {
+      const aceitos = await BarcodeDetector.getSupportedFormats();
+      const detector = new BarcodeDetector({ formats: FORMATOS.filter((f) => aceitos.includes(f)) });
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+      const trilha = stream.getVideoTracks()[0];
+      try { await trilha.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch {}
+      const video = document.createElement('video');
+      video.setAttribute('playsinline', ''); video.muted = true; video.srcObject = stream;
+      video.style.cssText = 'width:100%;display:block;max-height:50vh;object-fit:cover';
+      $('leitor').innerHTML = ''; $('leitor').appendChild(video); await video.play();
+      let ocupado = false;
+      const timer = setInterval(async () => {
+        if (ocupado || video.readyState < 2) return;
+        ocupado = true;
+        try { const achados = await detector.detect(video); if (achados.length) aoLer(achados[0].rawValue); } catch {}
+        ocupado = false;
+      }, 150);
+      fluxo = { stream, timer }; $('b-camera').textContent = 'Desligar câmera';
+      return;
+    } catch (e) { if (fluxo) await pararCamera(); }
+  }
+  // 2ª opção: biblioteca (iPhone e navegadores sem leitor nativo), lendo o quadro inteiro.
+  if (!window.Html5Qrcode) return erroCam();
   try {
-    leitor = new Html5Qrcode('leitor');
-    await leitor.start({ facingMode: 'environment' }, { fps: 10, qrbox: { width: 280, height: 160 } }, (texto) => {
-      const t = Date.now();
-      if ($('alerta').style.display === 'flex' || (texto === ultimoLido.c && t - ultimoLido.t < 4000)) return;
-      ultimoLido = { c: texto, t }; enviarBipe(texto);
-    });
+    const F = window.Html5QrcodeSupportedFormats;
+    leitor = new Html5Qrcode('leitor', { formatsToSupport: [F.CODE_128, F.QR_CODE, F.DATA_MATRIX, F.ITF, F.CODE_39, F.EAN_13], experimentalFeatures: { useBarCodeDetectorIfSupported: true } });
+    await leitor.start({ facingMode: 'environment' }, { fps: 15, videoConstraints: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } } }, aoLer);
     $('b-camera').textContent = 'Desligar câmera';
-  } catch (err) { leitor = null; $('b-retorno').innerHTML = '<div class="aviso atencao">Não foi possível abrir a câmera. Libere a permissão no navegador.</div>'; }
+  } catch (err) { leitor = null; erroCam(); }
 };
 
 const cartao = (l, extra) => `<div class="cartao"><b>${esc(l.produto || 'Envio ' + l.envio_id)}</b><span class="sub">Venda ${esc(l.venda_id || '-')} · Envio ${esc(l.envio_id)} · ${extra}</span></div>`;
